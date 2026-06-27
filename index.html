@@ -2533,6 +2533,81 @@ function addFeedItem(rfq, msg) {
   }
   feed.insertBefore(row, feed.firstChild);
   if (feed.children.length > 8) feed.removeChild(feed.lastChild);
+  _saveFeedLog();
+}
+
+// ── QUOTATION PERSISTENCE HELPERS ──────────────────────────
+// Persist quotations to localStorage (always, as a fallback cache)
+function _saveQuotationsToLocal() {
+  try {
+    localStorage.setItem('psmc_quotations_cache', JSON.stringify(STATE.quotations));
+  } catch {}
+}
+
+// Load quotations from localStorage cache
+function _loadQuotationsFromLocal() {
+  try {
+    const raw = localStorage.getItem('psmc_quotations_cache');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        STATE.quotations = parsed;
+        const badge = document.getElementById('badge-quotes');
+        if (badge) badge.textContent = STATE.quotations.length;
+      }
+    }
+  } catch {}
+}
+
+// Persist a single quotation to Supabase psmc_quotations + localStorage cache
+async function _persistQuotation(q) {
+  // Always save to localStorage immediately
+  _saveQuotationsToLocal();
+  // Try Supabase
+  const url = cfg('sb_url');
+  const key = cfg('sb_key');
+  if (!url || !key) return;
+  try {
+    const payload = {
+      ...q,
+      items: JSON.stringify(q.items || []),
+    };
+    await sbUpsert('psmc_quotations', payload);
+  } catch {
+    // Table may not exist yet — localStorage cache is already saved above
+  }
+}
+
+// ── FEED LOG PERSISTENCE ────────────────────────────────────
+function _saveFeedLog() {
+  try {
+    const feed = document.getElementById('live-feed-list');
+    if (!feed) return;
+    const items = [...feed.querySelectorAll('.feed-item')].map(el => ({
+      time: el.querySelector('.feed-time')?.textContent || '',
+      rfq:  el.querySelector('.feed-rfq')?.textContent || '',
+      msg:  el.querySelector('.feed-msg')?.textContent || '',
+    }));
+    localStorage.setItem('psmc_feed_log', JSON.stringify(items.slice(0, 20)));
+  } catch {}
+}
+
+function _loadFeedLog() {
+  try {
+    const raw = localStorage.getItem('psmc_feed_log');
+    if (!raw) return;
+    const items = JSON.parse(raw);
+    const feed = document.getElementById('live-feed-list');
+    if (!feed || !Array.isArray(items)) return;
+    // Only restore if feed is empty / placeholder
+    if (feed.children.length > 1) return;
+    items.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'feed-item';
+      row.innerHTML = `<span class="feed-time">${item.time}</span><span class="feed-rfq">${item.rfq}</span><span class="feed-msg">${item.msg}</span>`;
+      feed.appendChild(row);
+    });
+  } catch {}
 }
 
 // ── LOAD & REFRESH ──────────────────────────────────────────
@@ -2540,6 +2615,7 @@ async function refreshData() {
   const url = cfg('sb_url');
   const key = cfg('sb_key');
   if (!url || !key) {
+    _loadQuotationsFromLocal();
     updateKPIs();
     renderTicker();
     renderCharts();
@@ -2566,6 +2642,22 @@ async function refreshData() {
       STATE.supplierResponses = sresps || [];
       document.getElementById('badge-senq').textContent = STATE.supplierEnquiries.length || '0';
     } catch {}
+
+    // Load quotations from Supabase (graceful fail if table not yet created)
+    try {
+      const quots = await sbSelect('psmc_quotations', '?order=logged_at.desc');
+      if (quots && quots.length > 0) {
+        // items field stored as JSON string in DB
+        STATE.quotations = quots.map(q => ({
+          ...q,
+          items: typeof q.items === 'string' ? JSON.parse(q.items) : (q.items || []),
+        }));
+        document.getElementById('badge-quotes').textContent = STATE.quotations.length || '0';
+      }
+    } catch {
+      // Table may not exist yet — fall back to localStorage cache
+      _loadQuotationsFromLocal();
+    }
 
     updateCtxInfo();
     updateKPIs();
@@ -3716,6 +3808,26 @@ CREATE TABLE IF NOT EXISTS psmc_supplier_responses (
   response_date DATE,
   notes TEXT,
   created_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- ── QUOTATION LOG ─────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS psmc_quotations (
+  id TEXT PRIMARY KEY,
+  rfq_number TEXT,
+  quot_ref TEXT,
+  quot_date TEXT,
+  due_date TEXT,
+  enq_date TEXT,
+  payment_terms TEXT,
+  currency TEXT,
+  incoterms TEXT,
+  vendor_name TEXT,
+  pkg_pct NUMERIC,
+  items JSONB,
+  total_ex_gst NUMERIC,
+  total_incl_gst NUMERIC,
+  status TEXT DEFAULT 'Submitted',
+  logged_at TIMESTAMPTZ DEFAULT now()
 );`;
   // Display SQL for user to copy
   const el = document.createElement('div');
@@ -4023,6 +4135,7 @@ function ingestPastedQuotation() {
   if (existing === -1) STATE.quotations.push(result);
   else STATE.quotations[existing] = result;
 
+  _persistQuotation(result);
   document.getElementById('badge-quotes').textContent = STATE.quotations.length;
   toast(`✓ Quotation ${result.quot_ref} logged — ${result.items.length} item(s) · ₹${result.total_ex_gst.toLocaleString('en-IN')}`, 'green');
   addFeedItem(result.rfq_number || '—', `Quotation ${result.quot_ref} logged`);
@@ -4145,6 +4258,7 @@ async function handleQuotationPDFUpload(files) {
       const result = parsePastedQuotationText(rawText);
       if (result && result.rfq_number !== '—') {
         STATE.quotations.push(result);
+        _persistQuotation(result);
         document.getElementById('badge-quotes').textContent = STATE.quotations.length;
         qLog(`✓ Logged quotation ${result.quot_ref} for RFQ ${result.rfq_number} — ${result.items.length} item(s)`, 'ok');
       } else {
@@ -4198,7 +4312,7 @@ function renderQuotTable() {
 
 function updateQuotStatus(id, status) {
   const q = STATE.quotations.find(r => r.id === id);
-  if (q) { q.status = status; renderQuotTable(); }
+  if (q) { q.status = status; _persistQuotation(q); renderQuotTable(); }
 }
 
 function showQuotItems(id) {
@@ -4889,7 +5003,8 @@ function init() {
   renderCharts();
   renderRFQTable();
   initRealtime();
-  refreshData();
+  _loadFeedLog();   // restore feed log from localStorage
+  refreshData();    // will also load quotations
 
   // Auto-refresh every 60s if online
   setInterval(() => {

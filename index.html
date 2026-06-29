@@ -4132,13 +4132,18 @@ function ingestPastedQuotation() {
   renderPasteResult(result, 'quot-parse-result', 'quot');
 
   const existing = STATE.quotations.findIndex(q => q.quot_ref === result.quot_ref && q.rfq_number === result.rfq_number);
-  if (existing === -1) STATE.quotations.push(result);
+  const isDupe = existing !== -1;
+  if (!isDupe) STATE.quotations.push(result);
   else STATE.quotations[existing] = result;
 
   _persistQuotation(result);
   document.getElementById('badge-quotes').textContent = STATE.quotations.length;
-  toast(`✓ Quotation ${result.quot_ref} logged — ${result.items.length} item(s) · ₹${result.total_ex_gst.toLocaleString('en-IN')}`, 'green');
-  addFeedItem(result.rfq_number || '—', `Quotation ${result.quot_ref} logged`);
+  if (isDupe) {
+    toast(`↻ Quotation ${result.quot_ref} already existed — updated in place`, 'gold');
+  } else {
+    toast(`✓ Quotation ${result.quot_ref} logged — ${result.items.length} item(s) · ₹${result.total_ex_gst.toLocaleString('en-IN')}`, 'green');
+  }
+  addFeedItem(result.rfq_number || '—', `Quotation ${result.quot_ref} ${isDupe ? 'updated' : 'logged'}`);
 }
 
 function parsePastedQuotationText(text) {
@@ -4257,10 +4262,12 @@ async function handleQuotationPDFUpload(files) {
       qLog(`Extracted ${rawText.length} chars`, 'ok');
       const result = parsePastedQuotationText(rawText);
       if (result && result.rfq_number !== '—') {
-        STATE.quotations.push(result);
+        const existIdx = STATE.quotations.findIndex(q => q.quot_ref === result.quot_ref && q.rfq_number === result.rfq_number);
+        if (existIdx === -1) STATE.quotations.push(result);
+        else STATE.quotations[existIdx] = result;
         _persistQuotation(result);
         document.getElementById('badge-quotes').textContent = STATE.quotations.length;
-        qLog(`✓ Logged quotation ${result.quot_ref} for RFQ ${result.rfq_number} — ${result.items.length} item(s)`, 'ok');
+        qLog(`✓ ${existIdx === -1 ? 'Logged' : 'Updated'} quotation ${result.quot_ref} for RFQ ${result.rfq_number} — ${result.items.length} item(s)`, 'ok');
       } else {
         qLog(`⚠ Could not extract structured data from ${files[i].name}`, 'warn');
       }
@@ -4305,6 +4312,7 @@ function renderQuotTable() {
         <div style="display:flex;gap:4px">
           <button class="btn btn-outline btn-sm" onclick="showQuotItems('${r.id}')">ITEMS</button>
           <button class="btn btn-outline btn-sm" onclick="generateAIQuotAnalysis('${r.id}')">◆AI</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteQuotation('${r.id}')" title="Delete quotation">✕</button>
         </div>
       </td>
     </tr>`).join('');
@@ -4313,6 +4321,28 @@ function renderQuotTable() {
 function updateQuotStatus(id, status) {
   const q = STATE.quotations.find(r => r.id === id);
   if (q) { q.status = status; _persistQuotation(q); renderQuotTable(); }
+}
+
+async function deleteQuotation(id) {
+  const q = STATE.quotations.find(r => r.id === id);
+  if (!q) return;
+  if (!confirm(`Delete quotation ${q.quot_ref} (RFQ ${q.rfq_number})?\n\nThis cannot be undone.`)) return;
+  // Remove from STATE
+  STATE.quotations = STATE.quotations.filter(r => r.id !== id);
+  _saveQuotationsToLocal();
+  document.getElementById('badge-quotes').textContent = STATE.quotations.length;
+  renderQuotTable();
+  // Remove from Supabase if configured
+  const url = cfg('sb_url'), key = cfg('sb_key');
+  if (url && key) {
+    try {
+      await fetch(`${url}/rest/v1/psmc_quotations?id=eq.${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { 'apikey': key, 'Authorization': 'Bearer ' + key }
+      });
+    } catch {}
+  }
+  toast(`✓ Quotation ${q.quot_ref} deleted`, 'gold');
 }
 
 function showQuotItems(id) {

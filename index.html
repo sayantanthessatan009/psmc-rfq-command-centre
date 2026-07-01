@@ -654,6 +654,38 @@ td.material { color: var(--text-primary); max-width: 200px; white-space: nowrap;
 .status-Dispatched { background: rgba(0,230,118,0.15); color: var(--neon-green); border: 1px solid rgba(0,230,118,0.35); }
 .status-Closed { background: rgba(100,100,100,0.15); color: #666; border: 1px solid rgba(100,100,100,0.3); }
 
+/* DRAWING REQUEST STATUS BADGES */
+.status-DR-Confirmed { background: rgba(255,215,0,0.15); color: var(--gold-core); border: 1px solid rgba(255,215,0,0.4); }
+.status-DR-Sent { background: rgba(41,121,255,0.15); color: var(--neon-blue); border: 1px solid rgba(41,121,255,0.3); }
+.status-DR-RespondedNotReceived { background: rgba(255,109,0,0.15); color: var(--neon-orange); border: 1px solid rgba(255,109,0,0.3); }
+.status-DR-Received { background: rgba(0,230,118,0.15); color: var(--neon-green); border: 1px solid rgba(0,230,118,0.35); }
+.status-DR-NoResponse { background: rgba(255,23,68,0.15); color: var(--neon-red); border: 1px solid rgba(255,23,68,0.3); }
+.status-DR-NeedsEdit { background: rgba(224,64,251,0.15); color: var(--neon-purple); border: 1px solid rgba(224,64,251,0.3); }
+
+/* DRAFT EDIT AREA */
+.draft-editable {
+  padding: 20px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-primary);
+  min-height: 420px;
+  white-space: pre-wrap;
+  line-height: 1.8;
+  background: var(--bg-void);
+  width: 100%;
+  border: 1px solid transparent;
+  resize: vertical;
+  outline: none;
+}
+.draft-editable:focus { border-color: var(--gold-border); }
+.draw-item-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr auto;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
 .status-select {
   background: var(--bg-void);
   border: 1px solid var(--border-subtle);
@@ -1335,6 +1367,10 @@ tr.row-selected { background: rgba(255,215,0,0.05) !important; }
       <div class="nav-item" data-page="supplier-enq" onclick="navigate('supplier-enq')">
         <span class="nav-icon">⬢</span> Supplier ENQ
         <span class="nav-badge" id="badge-senq">0</span>
+      </div>
+      <div class="nav-item" data-page="drawing-req" onclick="navigate('drawing-req')">
+        <span class="nav-icon">✎</span> Drawing Req
+        <span class="nav-badge" id="badge-drawreq">0</span>
       </div>
       <div class="nav-item" data-page="ai-chat" onclick="navigate('ai-chat')">
         <span class="nav-icon">◆</span> PSMC AI
@@ -2077,6 +2113,148 @@ This mail:
 
       </div>
 
+      <!-- DRAWING REQUEST CENTRE -->
+      <div id="page-drawing-req" class="page">
+
+        <!-- TABS -->
+        <div style="display:flex;gap:0;margin-bottom:20px;border-bottom:1px solid var(--border-subtle)">
+          <div id="draw-tab-clients" class="ing-tab active" onclick="drawTab('clients')">⬡ Client Directory</div>
+          <div id="draw-tab-draft" class="ing-tab" onclick="drawTab('draft')">✉ Draft Drawing Mail</div>
+          <div id="draw-tab-log" class="ing-tab" onclick="drawTab('log')">◫ Drawing Log</div>
+        </div>
+
+        <!-- CLIENT DIRECTORY TAB -->
+        <div id="draw-mode-clients">
+          <div style="display:grid;grid-template-columns:380px 1fr;gap:20px">
+            <div>
+              <div class="settings-group">
+                <div class="settings-label">⊕ ADD / EDIT CLIENT REPRESENTATIVE</div>
+                <input type="hidden" id="cli-edit-id"/>
+                <div class="form-row"><div class="form-label">Client Rep Name*</div>
+                  <input type="text" class="form-input" id="cli-name" placeholder="e.g. Satyam Jha"/></div>
+                <div class="form-row"><div class="form-label">Designation</div>
+                  <input type="text" class="form-input" id="cli-designation" placeholder="e.g. Partner, TSL"/></div>
+                <div class="form-row"><div class="form-label">Company</div>
+                  <input type="text" class="form-input" id="cli-company" placeholder="Tata Steel Limited" value="Tata Steel Limited"/></div>
+                <div class="form-row"><div class="form-label">Email (To)*</div>
+                  <input type="email" class="form-input" id="cli-email" placeholder="satyam.jha@partners.tatasteel.com"/></div>
+                <div class="form-row"><div class="form-label">CC Email</div>
+                  <input type="email" class="form-input" id="cli-cc" placeholder="procare@tatasteel.com"/></div>
+                <div class="form-row"><div class="form-label">Phone</div>
+                  <input type="text" class="form-input" id="cli-phone" placeholder="+91 98xxx xxxxx"/></div>
+                <div class="form-row"><div class="form-label">Notes</div>
+                  <textarea class="form-input" id="cli-notes" rows="2" placeholder="Any additional notes..." style="resize:vertical"></textarea></div>
+                <div style="display:flex;gap:8px;margin-top:14px">
+                  <button class="btn btn-gold" style="flex:1" onclick="saveClient()">SAVE CLIENT</button>
+                  <button class="btn btn-outline" onclick="clearClientForm()">CLEAR</button>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div class="table-wrap">
+                <div class="table-toolbar">
+                  <span class="table-toolbar-title">CLIENT REPRESENTATIVE DIRECTORY</span>
+                  <input type="text" class="search-input" id="search-client" placeholder="🔍 Search name, company, email..." oninput="renderClientTable()"/>
+                  <span id="client-count" style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted)">0 clients</span>
+                </div>
+                <div style="overflow-x:auto">
+                  <table>
+                    <thead><tr>
+                      <th>NAME</th><th>DESIGNATION</th><th>COMPANY</th><th>EMAIL (TO)</th><th>CC</th><th>PHONE</th><th>REQUESTS</th><th>ACTIONS</th>
+                    </tr></thead>
+                    <tbody id="client-tbody">
+                      <tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-muted);font-family:var(--font-mono);font-size:11px">No client representatives added yet. Add one on the left.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- DRAFT DRAWING MAIL TAB -->
+        <div id="draw-mode-draft" style="display:none">
+          <div style="display:grid;grid-template-columns:380px 1fr;gap:20px">
+            <div>
+              <div class="settings-group">
+                <div class="settings-label">◈ DRAWING REQUEST PARAMETERS</div>
+                <input type="hidden" id="draw-edit-id"/>
+                <div class="form-row"><div class="form-label">RFQ No (optional)</div>
+                  <select class="filter-select" id="draw-rfq-select" style="width:100%">
+                    <option value="">— None / Not linked —</option>
+                  </select>
+                </div>
+                <div class="form-row"><div class="form-label">ENQ Reference (Full)*</div>
+                  <input type="text" class="form-input" id="draw-enq-ref" placeholder="e.g. 1104374119"/></div>
+                <div class="form-row" style="display:flex;align-items:flex-end;gap:6px">
+                  <div style="flex:1"><div class="form-label">Client Representative*</div>
+                    <select class="filter-select" id="draw-client-select" style="width:100%">
+                      <option value="">— Select Client Rep —</option>
+                    </select>
+                  </div>
+                  <button class="btn btn-outline btn-sm" onclick="openClientModal()" title="Quick add client">+ NEW</button>
+                </div>
+                <div style="margin-top:12px">
+                  <div class="settings-label" style="margin-bottom:8px">ITEMS (UMC · NAME · DRAWING NO.)</div>
+                  <div id="draw-items-list"></div>
+                  <button class="btn btn-outline btn-sm" style="margin-top:6px;width:100%" onclick="addDrawItemRow()">⊕ ADD ITEM</button>
+                </div>
+                <div style="display:flex;gap:8px;margin-top:14px">
+                  <button class="btn btn-gold" style="flex:1" onclick="generateDrawingDraft()">◆ GENERATE DRAFT MAIL</button>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div class="settings-group" style="padding:0;overflow:hidden">
+                <div style="padding:14px 20px;border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                  <div class="settings-label" style="margin:0;border:none;padding:0">DRAFT DRAWING REQUEST EMAIL</div>
+                  <div style="margin-left:auto;display:flex;gap:6px">
+                    <button class="btn btn-outline btn-sm" onclick="copyDrawDraft()" id="copy-draw-btn" style="display:none">⎘ COPY</button>
+                    <button class="btn btn-outline btn-sm" onclick="toggleDrawEdit()" id="edit-draw-btn" style="display:none">✎ EDIT</button>
+                    <button class="btn btn-gold btn-sm" onclick="confirmDrawingRequest()" id="confirm-draw-btn" style="display:none">✓ CONFIRM &amp; LOG</button>
+                  </div>
+                </div>
+                <div id="draw-draft-output" class="draft-editable" contenteditable="false">
+Select / add a client representative and item(s), then click Generate Draft Mail to compose a drawing request email.
+
+This mail:
+◦ Includes full ENQ reference and UMC (unlike the supplier enquiry mail)
+◦ Lists item name and drawing number for each item
+◦ Is addressed to the client representative, with CC if provided
+◦ Is attributed to PSMC / Debjit Paul, Chief P.S.M.C
+
+Once generated, you can click EDIT to modify the text directly, then CONFIRM &amp; LOG to save it to the Drawing Log.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- DRAWING LOG TAB -->
+        <div id="draw-mode-log" style="display:none">
+          <div class="table-wrap">
+            <div class="table-toolbar">
+              <span class="table-toolbar-title">DRAWING REQUEST LOG</span>
+              <input type="text" class="search-input" id="search-drawlog" placeholder="🔍 Search ENQ ref, client, drawing no..." oninput="renderDrawLog()"/>
+              <select class="filter-select" id="filter-drawlog-status" onchange="renderDrawLog()">
+                <option value="">All Statuses</option>
+              </select>
+            </div>
+            <div style="overflow-x:auto">
+              <table>
+                <thead><tr>
+                  <th>ENQ REF</th><th>RFQ NO</th><th>CLIENT REP</th><th>ITEMS / DRAWING NO.</th><th>DATE LOGGED</th><th>STATUS</th><th>ACTIONS</th>
+                </tr></thead>
+                <tbody id="drawlog-tbody">
+                  <tr><td colspan="7" style="text-align:center;padding:30px;color:var(--text-muted);font-family:var(--font-mono);font-size:11px">No drawing requests confirmed yet. Use Draft Drawing Mail tab.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
       <!-- AI CHAT -->
       <div id="page-ai-chat" class="page">
         <div style="display:grid;grid-template-columns:1fr 300px;gap:20px">
@@ -2240,6 +2418,33 @@ What do you need today?</div>
 </div>
 
 <!-- PDF PREVIEW MODAL -->
+<div class="modal-overlay" id="modal-client">
+  <div class="modal" style="width:460px">
+    <div class="modal-header">
+      <div class="modal-title">⊕ QUICK ADD CLIENT REPRESENTATIVE</div>
+      <button class="modal-close" onclick="closeModal('modal-client')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-row"><div class="form-label">Client Rep Name*</div>
+        <input type="text" class="form-input" id="qcli-name" placeholder="e.g. Satyam Jha"/></div>
+      <div class="form-row"><div class="form-label">Designation</div>
+        <input type="text" class="form-input" id="qcli-designation" placeholder="e.g. Partner, TSL"/></div>
+      <div class="form-row"><div class="form-label">Company</div>
+        <input type="text" class="form-input" id="qcli-company" value="Tata Steel Limited"/></div>
+      <div class="form-row"><div class="form-label">Email (To)*</div>
+        <input type="email" class="form-input" id="qcli-email" placeholder="satyam.jha@partners.tatasteel.com"/></div>
+      <div class="form-row"><div class="form-label">CC Email</div>
+        <input type="email" class="form-input" id="qcli-cc" placeholder="procare@tatasteel.com"/></div>
+      <div class="form-row"><div class="form-label">Phone</div>
+        <input type="text" class="form-input" id="qcli-phone" placeholder="+91 98xxx xxxxx"/></div>
+      <div style="display:flex;gap:8px;margin-top:16px">
+        <button class="btn btn-gold" style="flex:1" onclick="confirmClientModal()">✓ CONFIRM</button>
+        <button class="btn btn-outline" onclick="closeModal('modal-client')">CANCEL</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-pdf">
   <div class="modal" style="width:900px">
     <div class="modal-header">
@@ -2272,6 +2477,8 @@ const STATE = {
   suppliers: [],           // supplier master
   supplierEnquiries: [],   // outbound supplier enquiries per RFQ
   supplierResponses: [],   // logged supplier price responses
+  clients: [],             // client representative directory (Tata Steel etc.)
+  drawingRequests: [],     // logged drawing request mails
   parsedSession: [],
   chatHistory: [],
   currentPage: 1,
@@ -2314,6 +2521,25 @@ const STATUS_CLASS = {
   'Closed': 'status-Closed',
 };
 
+// ── DRAWING REQUEST STATUS ENUM ─────────────────────────────
+const DR_STATUSES = [
+  'Confirmed',
+  'Sent',
+  'Responded but Drawing Not Received',
+  'Drawing Received',
+  'No Response',
+  'Needs Further Edit',
+];
+
+const DR_STATUS_CLASS = {
+  'Confirmed': 'status-DR-Confirmed',
+  'Sent': 'status-DR-Sent',
+  'Responded but Drawing Not Received': 'status-DR-RespondedNotReceived',
+  'Drawing Received': 'status-DR-Received',
+  'No Response': 'status-DR-NoResponse',
+  'Needs Further Edit': 'status-DR-NeedsEdit',
+};
+
 // ── HSN MAP ────────────────────────────────────────────────
 const HSN_MAP = [
   { keywords: ['cable','conductor','wire'], hsn: '8544', gst: 18 },
@@ -2353,6 +2579,7 @@ const PAGE_TITLES = {
   'ingestor':      ['RFQ INGESTOR',        'PDF Upload + Copy-Paste · Auto-Parse · DB Sync'],
   'quotations':    ['QUOTATION REGISTER',  'Log Bid Responses · Track Outcomes · Export'],
   'supplier-enq':  ['SUPPLIER ENQ CENTRE', 'Manage Suppliers · Draft ENQs · Log Price Responses · Track'],
+  'drawing-req':   ['DRAWING REQUEST CENTRE', 'Client Directory · Draft Drawing Mails · Confirm & Log'],
   'ai-chat':       ['PSMC AI ASSISTANT',   'llama-3.3-70b-versatile · Context-Aware Chat'],
   'settings':      ['CONFIGURATION',       'Supabase · Groq · Company Profile'],
 };
@@ -2369,6 +2596,7 @@ function navigate(page) {
   if (page === 'rfq-table') renderRFQTable();
   if (page === 'reports') populateReportSelectors();
   if (page === 'supplier-enq') renderSupplierEnqPage();
+  if (page === 'drawing-req') renderDrawingReqPage();
 }
 
 // ── TOAST ──────────────────────────────────────────────────
@@ -2642,6 +2870,20 @@ async function refreshData() {
       STATE.supplierEnquiries = senqs || [];
       STATE.supplierResponses = sresps || [];
       document.getElementById('badge-senq').textContent = STATE.supplierEnquiries.length || '0';
+    } catch {}
+
+    // Load drawing request data (graceful fail if tables not yet created)
+    try {
+      const [clients, drawreqs] = await Promise.all([
+        sbSelect('psmc_clients', '?order=client_name.asc'),
+        sbSelect('psmc_drawing_requests', '?order=created_at.desc'),
+      ]);
+      STATE.clients = clients || [];
+      STATE.drawingRequests = (drawreqs || []).map(r => ({
+        ...r,
+        items: typeof r.items === 'string' ? JSON.parse(r.items || '[]') : (r.items || []),
+      }));
+      document.getElementById('badge-drawreq').textContent = STATE.drawingRequests.length || '0';
     } catch {}
 
     // Load quotations from Supabase (graceful fail if table not yet created)
@@ -3864,6 +4106,36 @@ CREATE TABLE IF NOT EXISTS psmc_supplier_responses (
   response_date DATE,
   notes TEXT,
   created_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- ── DRAWING REQUEST TABLES ─────────────────────────────────────
+CREATE TABLE IF NOT EXISTS psmc_clients (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  client_name TEXT NOT NULL,
+  designation TEXT,
+  company TEXT DEFAULT 'Tata Steel Limited',
+  email TEXT,
+  cc_email TEXT,
+  phone TEXT,
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS psmc_drawing_requests (
+  id TEXT PRIMARY KEY,
+  enq_ref TEXT,
+  rfq_number TEXT,
+  client_id UUID REFERENCES psmc_clients(id) ON DELETE SET NULL,
+  client_name TEXT,
+  client_email TEXT,
+  cc_email TEXT,
+  items JSONB,       -- array of {umc, item_name, drawing_no}
+  draft_body TEXT,
+  status TEXT DEFAULT 'Confirmed',
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
 );
 
 -- ── QUOTATION LOG ─────────────────────────────────────────────
@@ -5094,6 +5366,461 @@ function openDraftSupplierEnq(rfqNumber) {
       if (sel) { sel.value = rfqNumber; populateEnqItems(); }
     }, 100);
   }, 100);
+}
+
+// ═══════════════════════════════════════════════════════════
+// DRAWING REQUEST ENGINE
+// ═══════════════════════════════════════════════════════════
+
+function drawTab(tab) {
+  ['clients','draft','log'].forEach(t => {
+    document.getElementById('draw-tab-' + t).classList.toggle('active', t === tab);
+    document.getElementById('draw-mode-' + t).style.display = t === tab ? '' : 'none';
+  });
+  if (tab === 'clients') renderClientTable();
+  if (tab === 'draft') { populateDrawRFQSelect(); populateDrawClientSelect(); if (!document.getElementById('draw-items-list').children.length) addDrawItemRow(); }
+  if (tab === 'log') renderDrawLog();
+}
+
+function renderDrawingReqPage() {
+  renderClientTable();
+  populateDrawRFQSelect();
+  populateDrawClientSelect();
+  if (!document.getElementById('draw-items-list').children.length) addDrawItemRow();
+  renderDrawLog();
+}
+
+// ── CLIENT DIRECTORY ─────────────────────────────────────────
+function saveClient() {
+  const id = document.getElementById('cli-edit-id').value;
+  const name = document.getElementById('cli-name').value.trim();
+  const email = document.getElementById('cli-email').value.trim();
+  if (!name) { toast('Client rep name required', 'red'); return; }
+  if (!email) { toast('Client email required', 'red'); return; }
+
+  const record = {
+    id: id || ('cli-' + Date.now()),
+    client_name: name,
+    designation: document.getElementById('cli-designation').value.trim(),
+    company: document.getElementById('cli-company').value.trim() || 'Tata Steel Limited',
+    email,
+    cc_email: document.getElementById('cli-cc').value.trim(),
+    phone: document.getElementById('cli-phone').value.trim(),
+    notes: document.getElementById('cli-notes').value.trim(),
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+
+  if (id) {
+    const idx = STATE.clients.findIndex(c => c.id === id);
+    if (idx !== -1) STATE.clients[idx] = record;
+  } else {
+    STATE.clients.push(record);
+  }
+
+  sbUpsert('psmc_clients', record).catch(() => {});
+  renderClientTable();
+  populateDrawClientSelect();
+  clearClientForm();
+  toast(`✓ Client rep "${name}" saved`, 'green');
+  addFeedItem('CLIENT', `${name} added/updated`);
+}
+
+function clearClientForm() {
+  ['cli-edit-id','cli-name','cli-designation','cli-email','cli-cc','cli-phone','cli-notes'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  document.getElementById('cli-company').value = 'Tata Steel Limited';
+}
+
+function editClient(id) {
+  const c = STATE.clients.find(x => x.id === id);
+  if (!c) return;
+  document.getElementById('cli-edit-id').value = c.id;
+  document.getElementById('cli-name').value = c.client_name || '';
+  document.getElementById('cli-designation').value = c.designation || '';
+  document.getElementById('cli-company').value = c.company || 'Tata Steel Limited';
+  document.getElementById('cli-email').value = c.email || '';
+  document.getElementById('cli-cc').value = c.cc_email || '';
+  document.getElementById('cli-phone').value = c.phone || '';
+  document.getElementById('cli-notes').value = c.notes || '';
+  document.getElementById('cli-name').focus();
+  toast('Client rep loaded for editing', 'gold');
+}
+
+function deleteClient(id) {
+  if (!confirm('Remove this client representative?')) return;
+  STATE.clients = STATE.clients.filter(c => c.id !== id);
+  fetch(`${cfg('sb_url')}/rest/v1/psmc_clients?id=eq.${id}`, { method: 'DELETE', headers: sbHeaders() }).catch(() => {});
+  renderClientTable();
+  populateDrawClientSelect();
+  toast('Client rep removed', 'gold');
+}
+
+function renderClientTable() {
+  const q = (document.getElementById('search-client')?.value || '').toLowerCase();
+  let data = [...STATE.clients];
+  if (q) data = data.filter(c => (c.client_name + c.company + c.email + c.designation).toLowerCase().includes(q));
+  document.getElementById('client-count').textContent = `${data.length} client${data.length !== 1 ? 's' : ''}`;
+  const tbody = document.getElementById('client-tbody');
+  if (data.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-muted);font-family:var(--font-mono);font-size:11px">No client representatives. Add one on the left.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = data.map(c => {
+    const reqCount = STATE.drawingRequests.filter(r => r.client_id === c.id || r.client_name === c.client_name).length;
+    return `<tr>
+      <td style="color:var(--gold-core);font-family:var(--font-body);font-weight:600">${c.client_name}</td>
+      <td style="font-family:var(--font-mono);font-size:10px">${c.designation || '—'}</td>
+      <td style="font-family:var(--font-mono);font-size:10px">${c.company || '—'}</td>
+      <td style="font-family:var(--font-mono);font-size:9px;color:var(--neon-cyan)"><a href="mailto:${c.email}" style="color:inherit">${c.email || '—'}</a></td>
+      <td style="font-family:var(--font-mono);font-size:9px;color:var(--text-secondary)">${c.cc_email || '—'}</td>
+      <td style="font-family:var(--font-mono);font-size:10px">${c.phone || '—'}</td>
+      <td style="text-align:center;font-family:var(--font-mono);color:var(--amber)">${reqCount}</td>
+      <td>
+        <div style="display:flex;gap:4px">
+          <button class="btn btn-outline btn-sm" onclick="editClient('${c.id}')">EDIT</button>
+          <button class="btn btn-outline btn-sm" onclick="openDraftForClient('${c.id}')" style="color:var(--neon-cyan);border-color:rgba(0,229,255,0.3)">DRAW</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteClient('${c.id}')">✕</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function openDraftForClient(clientId) {
+  navigate('drawing-req');
+  drawTab('draft');
+  setTimeout(() => { document.getElementById('draw-client-select').value = clientId; }, 100);
+}
+
+// ── QUICK ADD CLIENT MODAL ───────────────────────────────────
+function openClientModal() {
+  ['qcli-name','qcli-designation','qcli-email','qcli-cc','qcli-phone'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('qcli-company').value = 'Tata Steel Limited';
+  openModal('modal-client');
+}
+
+function confirmClientModal() {
+  const name = document.getElementById('qcli-name').value.trim();
+  const email = document.getElementById('qcli-email').value.trim();
+  if (!name) { toast('Client rep name required', 'red'); return; }
+  if (!email) { toast('Client email required', 'red'); return; }
+  const record = {
+    id: 'cli-' + Date.now(),
+    client_name: name,
+    designation: document.getElementById('qcli-designation').value.trim(),
+    company: document.getElementById('qcli-company').value.trim() || 'Tata Steel Limited',
+    email,
+    cc_email: document.getElementById('qcli-cc').value.trim(),
+    phone: document.getElementById('qcli-phone').value.trim(),
+    notes: '',
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  STATE.clients.push(record);
+  sbUpsert('psmc_clients', record).catch(() => {});
+  renderClientTable();
+  populateDrawClientSelect();
+  document.getElementById('draw-client-select').value = record.id;
+  closeModal('modal-client');
+  toast(`✓ Client rep "${name}" added`, 'green');
+  addFeedItem('CLIENT', `${name} quick-added`);
+}
+
+// ── DRAFT DRAWING MAIL ───────────────────────────────────────
+function populateDrawRFQSelect() {
+  const sel = document.getElementById('draw-rfq-select');
+  if (!sel) return;
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">— None / Not linked —</option>';
+  STATE.rfqs.forEach(r => {
+    sel.innerHTML += `<option value="${r.rfq_number}">${r.rfq_number}${r.rfq_title ? ' — ' + r.rfq_title.substring(0,40) : ''}</option>`;
+  });
+  if (cur) sel.value = cur;
+}
+
+function populateDrawClientSelect() {
+  const sel = document.getElementById('draw-client-select');
+  if (!sel) return;
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">— Select Client Rep —</option>';
+  STATE.clients.forEach(c => {
+    sel.innerHTML += `<option value="${c.id}">${c.client_name}${c.designation ? ' · ' + c.designation : ''}</option>`;
+  });
+  if (cur) sel.value = cur;
+}
+
+let _drawItemCounter = 0;
+function addDrawItemRow(vals) {
+  const id = 'di-' + (_drawItemCounter++);
+  const container = document.getElementById('draw-items-list');
+  const row = document.createElement('div');
+  row.className = 'draw-item-row';
+  row.id = id;
+  row.innerHTML = `
+    <input type="text" class="form-input" placeholder="UMC (e.g. 5893Y0028)" data-field="umc" value="${vals?.umc || ''}"/>
+    <input type="text" class="form-input" placeholder="Item Name" data-field="item_name" value="${vals?.item_name || ''}"/>
+    <input type="text" class="form-input" placeholder="Drawing No." data-field="drawing_no" value="${vals?.drawing_no || ''}"/>
+    <button class="btn btn-danger btn-sm" onclick="document.getElementById('${id}').remove()" title="Remove item">✕</button>`;
+  container.appendChild(row);
+}
+
+function collectDrawItems() {
+  const rows = [...document.querySelectorAll('#draw-items-list .draw-item-row')];
+  return rows.map(r => ({
+    umc: r.querySelector('[data-field="umc"]').value.trim(),
+    item_name: r.querySelector('[data-field="item_name"]').value.trim(),
+    drawing_no: r.querySelector('[data-field="drawing_no"]').value.trim(),
+  })).filter(i => i.umc || i.item_name || i.drawing_no);
+}
+
+function generateDrawingDraft() {
+  const client = STATE.clients.find(c => c.id === document.getElementById('draw-client-select').value);
+  const enqRef = document.getElementById('draw-enq-ref').value.trim();
+  const rfqNo = document.getElementById('draw-rfq-select').value;
+  const items = collectDrawItems();
+
+  if (!client) { toast('Select or add a client representative', 'red'); return; }
+  if (!enqRef) { toast('Enter the full ENQ reference', 'red'); return; }
+  if (items.length === 0) { toast('Add at least one item (UMC / Name / Drawing No.)', 'red'); return; }
+
+  const sign = cfg('cfg_sign', 'Debjit Paul');
+  const company = cfg('cfg_company', 'Precision Spares Mfg Co');
+  const phone1 = cfg('cfg_phone1', '033-29700265');
+  const phone2 = cfg('cfg_phone2', '9903721772');
+  const phone3 = cfg('cfg_phone3', '9339383543');
+  const website = cfg('cfg_website', 'precisionspares.co.in');
+  const address = cfg('cfg_address', 'A1/5/1, Diamond Park, Kolkata-700104');
+
+  const itemBlock = items.map(i =>
+`UMC:  ${i.umc || '—'}
+Item Name: ${i.item_name || '—'}
+Drawing Number: ${i.drawing_no || '—'}`
+  ).join('\n\n');
+
+  const plural = items.length > 1;
+
+  const draft =
+`REQUEST FOR DRAWING ENQ: ${enqRef}
+
+Dear Sir,
+
+With reference to the above-mentioned enquiry and the item details provided, we would like to inform you that the available information is not sufficient for us to submit our offer accurately.
+
+The item detail${plural ? 's are' : ' is'} as follows:
+
+${itemBlock}
+
+Since ${plural ? 'these are critical fabricated parts' : 'this is a critical fabricated part'} and the dimensions, material specifications, tolerances, and manufacturing requirements can only be verified from the approved drawing, we kindly request you to provide the relevant drawing${plural ? 's' : ''}.
+
+Upon receipt of the drawing${plural ? 's' : ''}, we shall review the requirements and submit our most competitive offer at the earliest.
+
+We look forward to your support and an early response.
+
+Kind regards,
+
+${sign}
+Chief, P.S.M.C
+${phone1} | ${website}
+${address}
+${phone2}
+${phone3}`;
+
+  const outputEl = document.getElementById('draw-draft-output');
+  outputEl.textContent = draft;
+  outputEl.contentEditable = 'false';
+  document.getElementById('copy-draw-btn').style.display = 'inline-flex';
+  document.getElementById('edit-draw-btn').style.display = 'inline-flex';
+  document.getElementById('confirm-draw-btn').style.display = 'inline-flex';
+  document.getElementById('edit-draw-btn').textContent = '✎ EDIT';
+
+  STATE._pendingDrawDraft = {
+    enqRef, rfqNo, clientId: client.id, clientName: client.client_name,
+    clientEmail: client.email, ccEmail: client.cc_email || '', items,
+  };
+  toast('✓ Drawing request draft generated', 'green');
+}
+
+function toggleDrawEdit() {
+  const el = document.getElementById('draw-draft-output');
+  const btn = document.getElementById('edit-draw-btn');
+  const editing = el.contentEditable === 'true';
+  el.contentEditable = editing ? 'false' : 'true';
+  btn.textContent = editing ? '✎ EDIT' : '✓ DONE EDITING';
+  if (!editing) { el.focus(); toast('Draft is now editable — click DONE EDITING when finished', 'gold'); }
+}
+
+function copyDrawDraft() {
+  const text = document.getElementById('draw-draft-output').textContent;
+  navigator.clipboard.writeText(text).then(() => toast('✓ Draft copied to clipboard', 'green')).catch(() => toast('Copy failed — select and copy manually', 'red'));
+}
+
+function confirmDrawingRequest() {
+  const d = STATE._pendingDrawDraft;
+  if (!d) { toast('Generate a draft first', 'red'); return; }
+  const draftBody = document.getElementById('draw-draft-output').textContent;
+  const editId = document.getElementById('draw-edit-id').value;
+
+  const record = {
+    id: editId || ('draw-' + Date.now()),
+    enq_ref: d.enqRef,
+    rfq_number: d.rfqNo || '',
+    client_id: d.clientId,
+    client_name: d.clientName,
+    client_email: d.clientEmail,
+    cc_email: d.ccEmail,
+    items: d.items,
+    draft_body: draftBody,
+    status: editId ? (STATE.drawingRequests.find(r => r.id === editId)?.status || 'Confirmed') : 'Confirmed',
+    notes: '',
+    created_at: editId ? (STATE.drawingRequests.find(r => r.id === editId)?.created_at || new Date().toISOString()) : new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+
+  if (editId) {
+    const idx = STATE.drawingRequests.findIndex(r => r.id === editId);
+    if (idx !== -1) STATE.drawingRequests[idx] = record; else STATE.drawingRequests.push(record);
+  } else {
+    STATE.drawingRequests.push(record);
+  }
+
+  sbUpsert('psmc_drawing_requests', { ...record, items: JSON.stringify(record.items) }).catch(() => {});
+  document.getElementById('badge-drawreq').textContent = STATE.drawingRequests.length;
+  addFeedItem(d.rfqNo || 'DRAWING', `Drawing request ${d.enqRef} → ${d.clientName} logged`);
+  toast(`✓ Drawing request ${d.enqRef} confirmed & logged`, 'green');
+
+  // Reset form
+  STATE._pendingDrawDraft = null;
+  document.getElementById('draw-edit-id').value = '';
+  document.getElementById('draw-enq-ref').value = '';
+  document.getElementById('draw-items-list').innerHTML = '';
+  addDrawItemRow();
+  document.getElementById('draw-draft-output').textContent = 'Select / add a client representative and item(s), then click Generate Draft Mail to compose a drawing request email.';
+  document.getElementById('draw-draft-output').contentEditable = 'false';
+  document.getElementById('copy-draw-btn').style.display = 'none';
+  document.getElementById('edit-draw-btn').style.display = 'none';
+  document.getElementById('confirm-draw-btn').style.display = 'none';
+
+  drawTab('log');
+}
+
+// ── DRAWING LOG ────────────────────────────────────────────
+function populateDrawStatusFilter() {
+  const sel = document.getElementById('filter-drawlog-status');
+  if (!sel || sel.dataset.populated) return;
+  DR_STATUSES.forEach(s => { sel.innerHTML += `<option value="${s}">${s}</option>`; });
+  sel.dataset.populated = '1';
+}
+
+function renderDrawLog() {
+  populateDrawStatusFilter();
+  const q = (document.getElementById('search-drawlog')?.value || '').toLowerCase();
+  const st = document.getElementById('filter-drawlog-status')?.value || '';
+  let data = [...STATE.drawingRequests].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  if (st) data = data.filter(r => r.status === st);
+  if (q) data = data.filter(r => {
+    const drawNos = (r.items || []).map(i => i.drawing_no).join(' ');
+    return (r.enq_ref + r.client_name + drawNos).toLowerCase().includes(q);
+  });
+  const tbody = document.getElementById('drawlog-tbody');
+  if (data.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:30px;color:var(--text-muted);font-family:var(--font-mono);font-size:11px">No drawing requests match filters.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = data.map(r => {
+    const items = r.items || [];
+    const summary = items.map(i => `${i.item_name || '—'} (${i.drawing_no || '—'})`).join(', ');
+    const cls = DR_STATUS_CLASS[r.status] || 'status-DR-Confirmed';
+    return `<tr>
+      <td class="rfq-num" style="color:var(--neon-cyan)">${r.enq_ref || '—'}</td>
+      <td class="rfq-num">${r.rfq_number || '—'}</td>
+      <td style="font-family:var(--font-body);color:var(--text-primary)">${r.client_name || '—'}</td>
+      <td style="font-family:var(--font-mono);font-size:9px;color:var(--text-muted);max-width:220px;overflow:hidden;text-overflow:ellipsis" title="${summary}">${summary || '—'}</td>
+      <td style="font-family:var(--font-mono);font-size:10px">${fmtDate(r.created_at)}</td>
+      <td>
+        <select class="status-select" onchange="updateDrawStatus('${r.id}',this.value)">
+          ${DR_STATUSES.map(s => `<option ${r.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+        </select>
+      </td>
+      <td>
+        <div style="display:flex;gap:4px">
+          <button class="btn btn-outline btn-sm" onclick="viewDrawDraft('${r.id}')">VIEW</button>
+          <button class="btn btn-outline btn-sm" onclick="copyDrawDraftById('${r.id}')" style="color:var(--neon-cyan);border-color:rgba(0,229,255,0.3)">COPY</button>
+          <button class="btn btn-outline btn-sm" onclick="editDrawRequest('${r.id}')" style="color:var(--amber);border-color:rgba(255,193,7,0.3)">EDIT</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteDrawRequest('${r.id}')">✕</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function updateDrawStatus(id, status) {
+  const r = STATE.drawingRequests.find(x => x.id === id);
+  if (r) { r.status = status; r.updated_at = new Date().toISOString(); }
+  sbUpdate('psmc_drawing_requests', id, { status, updated_at: new Date().toISOString() }).catch(() => {});
+  addFeedItem(r?.rfq_number || 'DRAWING', `${r?.enq_ref || id} status → ${status}`);
+  renderDrawLog();
+}
+
+function viewDrawDraft(id) {
+  const r = STATE.drawingRequests.find(x => x.id === id);
+  if (!r) return;
+  const items = r.items || [];
+  document.getElementById('modal-item-title').textContent = `DRAWING REQUEST — ${r.enq_ref}`;
+  document.getElementById('modal-item-body').innerHTML = `
+    <div style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted);margin-bottom:12px">
+      Client: <span style="color:var(--gold-core)">${r.client_name}</span> (${r.client_email}${r.cc_email ? ', CC: ' + r.cc_email : ''}) · Status: <span style="color:var(--amber)">${r.status}</span>
+    </div>
+    <div style="font-family:var(--font-mono);font-size:9px;color:var(--text-secondary);margin-bottom:12px">
+      ${items.map(i => `${i.umc || '—'} · ${i.item_name || '—'} · Drg: ${i.drawing_no || '—'}`).join('<br/>')}
+    </div>
+    <pre style="font-family:var(--font-mono);font-size:11px;color:var(--text-primary);white-space:pre-wrap;line-height:1.8;background:var(--bg-void);border:1px solid var(--border-subtle);border-radius:4px;padding:16px;max-height:400px;overflow-y:auto" id="draw-draft-from-modal">${r.draft_body || '(no draft saved)'}</pre>
+    <div style="margin-top:12px;display:flex;gap:8px">
+      <button class="btn btn-gold btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('draw-draft-from-modal').textContent).then(()=>toast('Copied!','green'))">⎘ COPY</button>
+    </div>`;
+  openModal('modal-item');
+}
+
+function copyDrawDraftById(id) {
+  const r = STATE.drawingRequests.find(x => x.id === id);
+  if (!r?.draft_body) { toast('No draft body saved', 'red'); return; }
+  navigator.clipboard.writeText(r.draft_body).then(() => toast(`✓ Drawing request ${r.enq_ref} copied`, 'green')).catch(() => toast('Copy failed', 'red'));
+}
+
+function editDrawRequest(id) {
+  const r = STATE.drawingRequests.find(x => x.id === id);
+  if (!r) return;
+  navigate('drawing-req');
+  drawTab('draft');
+  setTimeout(() => {
+    document.getElementById('draw-edit-id').value = r.id;
+    document.getElementById('draw-enq-ref').value = r.enq_ref || '';
+    document.getElementById('draw-rfq-select').value = r.rfq_number || '';
+    document.getElementById('draw-client-select').value = r.client_id || '';
+    document.getElementById('draw-items-list').innerHTML = '';
+    (r.items && r.items.length ? r.items : [{}]).forEach(i => addDrawItemRow(i));
+    const outputEl = document.getElementById('draw-draft-output');
+    outputEl.textContent = r.draft_body || '';
+    outputEl.contentEditable = 'false';
+    document.getElementById('copy-draw-btn').style.display = 'inline-flex';
+    document.getElementById('edit-draw-btn').style.display = 'inline-flex';
+    document.getElementById('confirm-draw-btn').style.display = 'inline-flex';
+    document.getElementById('edit-draw-btn').textContent = '✎ EDIT';
+    const client = STATE.clients.find(c => c.id === r.client_id);
+    STATE._pendingDrawDraft = { enqRef: r.enq_ref, rfqNo: r.rfq_number, clientId: r.client_id, clientName: r.client_name, clientEmail: r.client_email, ccEmail: r.cc_email, items: r.items };
+    toast('Loaded drawing request for editing — edit text or items, then re-generate or confirm', 'gold');
+  }, 100);
+}
+
+function deleteDrawRequest(id) {
+  if (!confirm('Remove this drawing request from the log?')) return;
+  STATE.drawingRequests = STATE.drawingRequests.filter(r => r.id !== id);
+  fetch(`${cfg('sb_url')}/rest/v1/psmc_drawing_requests?id=eq.${id}`, { method: 'DELETE', headers: sbHeaders() }).catch(() => {});
+  document.getElementById('badge-drawreq').textContent = STATE.drawingRequests.length;
+  renderDrawLog();
+  toast('Drawing request removed', 'gold');
 }
 
 // ── INIT ───────────────────────────────────────────────────

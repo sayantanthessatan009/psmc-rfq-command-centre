@@ -1476,6 +1476,7 @@ tr.row-selected { background: rgba(255,215,0,0.05) !important; }
                   <th><input type="checkbox" id="select-all" onchange="toggleSelectAll(this)"/></th>
                   <th onclick="sortTable('rfq_number')">RFQ No ↕</th>
                   <th onclick="sortTable('rfq_title')">Title ↕</th>
+                  <th onclick="sortTable('enquiry_date')">Enquiry Date ↕</th>
                   <th onclick="sortTable('closing_date')">Closing Date ↕</th>
                   <th>Plant</th>
                   <th>Items</th>
@@ -1487,7 +1488,7 @@ tr.row-selected { background: rgba(255,215,0,0.05) !important; }
                 </tr>
               </thead>
               <tbody id="rfq-tbody">
-                <tr><td colspan="11" style="text-align:center;padding:30px;color:var(--text-muted);font-family:var(--font-mono);font-size:11px">No RFQs loaded. Ingest PDFs or connect Supabase.</td></tr>
+                <tr><td colspan="12" style="text-align:center;padding:30px;color:var(--text-muted);font-family:var(--font-mono);font-size:11px">No RFQs loaded. Ingest PDFs or connect Supabase.</td></tr>
               </tbody>
             </table>
           </div>
@@ -1753,7 +1754,7 @@ Vendor: P056 | TSL Supplier | Kolkata
                   and paste below. Includes all item rates, payment terms &amp; declarations.
                 </div>
                 <textarea id="quot-paste-input" class="form-input" rows="14"
-                  placeholder="Paste quotation response text here...&#10;&#10;Example:&#10;Enquiry No:  1104334998Enquiry Date:  09 Jun 2026Due Date:  10 Jun 2026&#10;Quotation Reference:  PS26/91 J&#10;Payment Terms:  100% within 45 days...&#10;AcceptedItem No:  10&#10;Material No:   5872A3572Quantity(UOM): 6.000 (SET)&#10;Basic Rate:  12400.00Lead Time(Days):  120..."
+                  placeholder="Paste quotation response text here...&#10;&#10;Example:&#10;Enquiry No:  1104334998Enquiry Date:  09 Jun 2026Due Date:  10 Jun 2026&#10;Quotation Reference:  PS26/91 JPayment Terms:  100% within 45 days...&#10;AcceptedItem No:  10&#10;Material No:   5872A3572Quantity(UOM): 6.000 (SET)&#10;Basic Rate:  12400.00Lead Time(Days):  120..."
                   style="resize:vertical;width:100%;height:260px;font-size:10px"></textarea>
                 <div style="display:flex;gap:8px;margin-top:12px">
                   <button class="btn btn-gold" style="flex:1" onclick="ingestPastedQuotation()">◈ PARSE &amp; LOG QUOTATION</button>
@@ -2924,7 +2925,7 @@ function renderRFQTable() {
   const page = data.slice(start, start + STATE.pageSize);
 
   if (page.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;padding:30px;color:var(--text-muted);font-family:var(--font-mono);font-size:11px">No RFQs match filters. Try loading data in Settings → Seed Mock Data.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="12" style="text-align:center;padding:30px;color:var(--text-muted);font-family:var(--font-mono);font-size:11px">No RFQs match filters. Try loading data in Settings → Seed Mock Data.</td></tr>`;
     renderPagination(0);
     return;
   }
@@ -2957,6 +2958,7 @@ function renderRFQTable() {
       <td><input type="checkbox" onchange="toggleRow('${r.id}',this)" ${selected ? 'checked' : ''}/></td>
       <td class="rfq-num" style="${isUrgent ? 'color:var(--amber);' : ''}">${r.rfq_number || '—'} ${isUrgent ? '⚠' : ''}</td>
       <td class="material" title="${r.rfq_title || ''}">${r.rfq_title || '—'}</td>
+      <td style="font-family:var(--font-mono);font-size:10px;color:var(--text-secondary)">${fmtDate(r.enquiry_date)}</td>
       <td style="font-family:var(--font-mono);font-size:10px;color:${isUrgent ? 'var(--amber)' : 'var(--text-secondary)'}">${fmtDate(r.closing_date)}</td>
       <td><span class="tag gold">${r.ship_to_location || '—'}</span></td>
       <td style="text-align:center;font-family:var(--font-mono)">${items.length}</td>
@@ -3042,6 +3044,39 @@ async function updateEnquiryStatus(id, status) {
   }
 }
 
+// Saves an edited Enquiry Date or Closing Date from the RFQ detail modal.
+// field is 'enquiry_date' or 'closing_date'. value comes from an <input type="date">
+// (yyyy-mm-dd) or '' if the user cleared it. Writes a proper TIMESTAMPTZ-compatible
+// ISO string to Supabase so the column format matches the rest of the app.
+async function updateRFQDate(id, field, value) {
+  const rfq = STATE.rfqs.find(r => r.id === id);
+  const label = field === 'enquiry_date' ? 'Enquiry date' : 'Closing date';
+  const iso = value ? new Date(value + 'T00:00:00').toISOString() : null;
+
+  if (rfq) rfq[field] = iso;
+
+  try {
+    await sbUpdate('rfq_enquiries', id, { [field]: iso, updated_at: new Date().toISOString() });
+    toast(`✓ ${label} updated`, 'green');
+  } catch (e) {
+    toast(`${label} saved locally (DB update failed)`, 'red');
+  }
+
+  renderRFQTable();
+  updateKPIs();
+  // Refresh the modal sub-title/inputs in place so the field the user is
+  // still looking at reflects the saved value without closing the modal.
+  const rfqNow = STATE.rfqs.find(r => r.id === id);
+  const items = STATE.items.filter(i => i.rfq_id === id || i.rfq_number === rfqNow?.rfq_number);
+  const titleEl = document.querySelector('#modal-item-body .sub-title');
+  if (titleEl && rfqNow) {
+    const enqInput = titleEl.querySelector('[data-date-field="enquiry_date"]');
+    const dueInput = titleEl.querySelector('[data-date-field="closing_date"]');
+    if (enqInput) enqInput.value = toDateInputValue(rfqNow.enquiry_date);
+    if (dueInput) dueInput.value = toDateInputValue(rfqNow.closing_date);
+  }
+}
+
 async function updateItemStatus(id, status) {
   const item = STATE.items.find(i => i.id === id);
   if (item) item.item_status = status;
@@ -3054,7 +3089,20 @@ function showItems(rfqId) {
   const items = STATE.items.filter(i => i.rfq_id === rfqId || i.rfq_number === rfq.rfq_number);
   document.getElementById('modal-item-title').textContent = `LINE ITEMS — RFQ ${rfq.rfq_number}`;
   document.getElementById('modal-item-body').innerHTML = `
-    <div class="sub-title">RFQ: ${rfq.rfq_number} · ${rfq.rfq_title || 'No title'} · ${items.length} items</div>
+    <div class="sub-title" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;row-gap:6px">
+      <span>RFQ: ${rfq.rfq_number} · ${rfq.rfq_title || 'No title'}</span>
+      <span style="display:inline-flex;align-items:center;gap:5px">
+        <span style="color:var(--text-muted);font-size:10px">Enquiry Date:</span>
+        <input type="date" data-date-field="enquiry_date" class="form-input" style="padding:2px 6px;font-size:10px;width:132px"
+          value="${toDateInputValue(rfq.enquiry_date)}" onchange="updateRFQDate('${rfq.id}','enquiry_date',this.value)" title="Issue date the RFQ was raised"/>
+      </span>
+      <span style="display:inline-flex;align-items:center;gap:5px">
+        <span style="color:var(--amber);font-size:10px">Due:</span>
+        <input type="date" data-date-field="closing_date" class="form-input" style="padding:2px 6px;font-size:10px;width:132px"
+          value="${toDateInputValue(rfq.closing_date)}" onchange="updateRFQDate('${rfq.id}','closing_date',this.value)" title="Response due / closing date"/>
+      </span>
+      <span style="color:var(--text-muted);font-size:10px">· ${items.length} items</span>
+    </div>
     <div style="overflow-x:auto">
       <table>
         <thead><tr>
@@ -3235,7 +3283,8 @@ async function groqParsePDF(rawText, filename) {
 {
   "rfq_number": "string (format 1104XXXXXXX or similar)",
   "rfq_title": "string",
-  "closing_date": "ISO8601 datetime string",
+  "enquiry_date": "ISO8601 datetime string — the date the ENQUIRY WAS ISSUED to vendors (often labeled 'Enquiry Date')",
+  "closing_date": "ISO8601 datetime string — the DUE / CLOSING date vendors must respond by (often labeled 'Enquiry Due Date', 'Due Date', or 'Response Due Date'). This is ALWAYS a date AFTER enquiry_date.",
   "ship_to_location": "string (TSL plant name/code)",
   "line_items": [
     {
@@ -3250,6 +3299,7 @@ async function groqParsePDF(rawText, filename) {
     }
   ]
 }
+CRITICAL — DO NOT CONFUSE THE TWO DATES: The RFQ text will usually show the issue date ("Enquiry Date") and the due date ("Enquiry Due Date" / "Due Date") close together, sometimes on the same line. Put the ISSUE date only in "enquiry_date" and the RESPONSE-DUE date only in "closing_date". Never copy the enquiry_date value into closing_date. If only one date is present, put it in closing_date and leave enquiry_date null.
 If data is missing or unclear, use reasonable defaults. For RFQ number, look for patterns like 1104XXXXX or similar procurement numbers. Return ONLY JSON, no markdown fences, no explanation.`;
 
   const user = `Parse this TSL RFQ PDF text from file "${filename}":\n\n${rawText.substring(0, 6000)}`;
@@ -3302,7 +3352,8 @@ function renderParsedPreview() {
       <div style="font-family:var(--font-display);font-size:12px;color:var(--gold-core);margin-bottom:8px;letter-spacing:1px">
         ◈ ${r.rfq_number || 'Unknown RFQ'} — ${r.rfq_title || 'No Title'}
       </div>
-      <div style="display:flex;gap:20px;font-family:var(--font-mono);font-size:10px;color:var(--text-secondary);margin-bottom:8px">
+      <div style="display:flex;gap:20px;font-family:var(--font-mono);font-size:10px;color:var(--text-secondary);margin-bottom:8px;flex-wrap:wrap">
+        <span>Enquiry Date: <span style="color:var(--text-primary)">${fmtDate(r.enquiry_date)}</span></span>
         <span>Closing: <span style="color:var(--amber)">${fmtDate(r.closing_date)}</span></span>
         <span>Plant: <span class="tag gold">${r.ship_to_location || '—'}</span></span>
         <span>Items: <span style="color:var(--gold-core)">${r.line_items?.length || 0}</span></span>
@@ -3339,6 +3390,7 @@ async function saveAllParsed() {
       const rfqRecord = {
         rfq_number: r.rfq_number,
         rfq_title: r.rfq_title,
+        enquiry_date: r.enquiry_date || null,
         closing_date: r.closing_date,
         ship_to_location: r.ship_to_location,
         total_items: r.line_items?.length || 0,
@@ -3426,7 +3478,7 @@ Status breakdown: ${STATUSES.map(s => `${s}: ${rfqs.filter(r => r.enquiry_status
 Total line items: ${items.length}
 Pipeline value (ex-GST): ₹${items.reduce((s, i) => s + (i.total_ex_gst || 0), 0).toLocaleString('en-IN')}
 Urgent (closing ≤5 days): ${rfqs.filter(r => r.closing_date && (new Date(r.closing_date) - new Date()) / 86400000 <= 5).length}
-Sample RFQs: ${JSON.stringify(rfqs.slice(0, 5).map(r => ({ rfq: r.rfq_number, title: r.rfq_title, status: r.enquiry_status, closing: r.closing_date, items: items.filter(i => i.rfq_number === r.rfq_number).length })))}
+Sample RFQs: ${JSON.stringify(rfqs.slice(0, 5).map(r => ({ rfq: r.rfq_number, title: r.rfq_title, status: r.enquiry_status, enquiry_date: r.enquiry_date, closing: r.closing_date, items: items.filter(i => i.rfq_number === r.rfq_number).length })))}
 `;
 
   const sys = `You are a senior procurement analyst for PSMC, an MSME spare parts supplier to Tata Steel Limited (TSL), Kolkata. Generate formal, precise procurement intelligence reports in markdown. Use ₹ currency. Include tables where helpful. Be direct and actionable. Signatory: ${cfg('cfg_sign', 'Debjit Paul')}, Chief — PSMC.`;
@@ -3539,7 +3591,7 @@ async function draftForRFQ(rfqNumber) {
   const udyam = cfg('cfg_udyam', 'UDYAM-WB-18-0002908');
 
   const sys = `You are drafting a formal quotation email from ${company} (Vendor: ${vendor}) to Tata Steel Limited. Use professional, formal language. Include a quotation table. Return the email as plain text.`;
-  const user = `Draft quotation email for RFQ ${rfqNumber}: "${rfq.rfq_title || ''}". Closing: ${fmtDate(rfq.closing_date)}. Plant: ${rfq.ship_to_location || '—'}.
+  const user = `Draft quotation email for RFQ ${rfqNumber}: "${rfq.rfq_title || ''}". Enquiry Date: ${fmtDate(rfq.enquiry_date)}. Closing: ${fmtDate(rfq.closing_date)}. Plant: ${rfq.ship_to_location || '—'}.
 Items:
 ${items.map(i => `Line ${i.line_number}: ${i.material_description}, Qty: ${i.quantity} ${i.uom}, HSN: ${i.hsn_code}, Unit Cost: ₹${i.unit_cost || 'TBD'}, Packaging (${pkg}%): ₹${(i.packaging_charge || 0).toFixed(2)}, Ex-GST: ₹${(i.total_ex_gst || 0).toFixed(2)}, Incl GST (${gst}%): ₹${(i.total_incl_gst || 0).toFixed(2)}`).join('\n')}
 
@@ -3595,8 +3647,8 @@ function exportReportMD() {
 
 function exportTableCSV() {
   const data = getFilteredRFQs();
-  const headers = ['RFQ Number', 'Title', 'Closing Date', 'Plant', 'Items', 'Status', 'AI Summary'];
-  const rows = data.map(r => [r.rfq_number, r.rfq_title, r.closing_date, r.ship_to_location, STATE.items.filter(i => i.rfq_number === r.rfq_number).length, r.enquiry_status, r.ai_summary].map(v => `"${v || ''}"`).join(','));
+  const headers = ['RFQ Number', 'Title', 'Enquiry Date', 'Closing Date', 'Plant', 'Items', 'Status', 'AI Summary'];
+  const rows = data.map(r => [r.rfq_number, r.rfq_title, r.enquiry_date, r.closing_date, r.ship_to_location, STATE.items.filter(i => i.rfq_number === r.rfq_number).length, r.enquiry_status, r.ai_summary].map(v => `"${v || ''}"`).join(','));
   const csv = [headers.join(','), ...rows].join('\n');
   const blob = new Blob([csv], { type: 'text/csv' });
   const a = document.createElement('a');
@@ -3615,7 +3667,7 @@ async function sendChat() {
 
   appendChatMsg('user', msg);
 
-  const dbCtx = `PSMC DB: ${STATE.rfqs.length} RFQs, ${STATE.items.length} items. Recent RFQs: ${JSON.stringify(STATE.rfqs.slice(0,8).map(r => ({ rfq: r.rfq_number, title: r.rfq_title, status: r.enquiry_status, closing: r.closing_date })))}. Status summary: ${STATUSES.map(s => `${s}:${STATE.rfqs.filter(r=>r.enquiry_status===s).length}`).join(',')}`;
+  const dbCtx = `PSMC DB: ${STATE.rfqs.length} RFQs, ${STATE.items.length} items. Recent RFQs: ${JSON.stringify(STATE.rfqs.slice(0,8).map(r => ({ rfq: r.rfq_number, title: r.rfq_title, status: r.enquiry_status, enquiry_date: r.enquiry_date, closing: r.closing_date })))}. Status summary: ${STATUSES.map(s => `${s}:${STATE.rfqs.filter(r=>r.enquiry_status===s).length}`).join(',')}`;
 
   const sys = `You are the PSMC AI Procurement Assistant for Precision Spares Mfg Co (Vendor P056), an MSME supplier to Tata Steel Limited. You have full access to their RFQ database. Be helpful, precise, and suggest actionable next steps. Use ₹ for currency. Professional tone. Current date: ${new Date().toLocaleDateString('en-IN')}.`;
 
@@ -3723,6 +3775,7 @@ CREATE TABLE IF NOT EXISTS rfq_enquiries (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   rfq_number TEXT UNIQUE,
   rfq_title TEXT,
+  enquiry_date TIMESTAMPTZ,
   closing_date TIMESTAMPTZ,
   ship_to_location TEXT,
   source_pdf_url TEXT,
@@ -3734,6 +3787,9 @@ CREATE TABLE IF NOT EXISTS rfq_enquiries (
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );
+
+-- If upgrading an existing table, run this too:
+-- ALTER TABLE rfq_enquiries ADD COLUMN IF NOT EXISTS enquiry_date TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS rfq_line_items (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -3838,11 +3894,11 @@ CREATE TABLE IF NOT EXISTS psmc_quotations (
 
 async function seedMockData() {
   const mockRFQs = [
-    { rfq_number: '1104198001', rfq_title: 'Carbon Brush Holder Assembly', closing_date: new Date(Date.now() + 3*86400000).toISOString(), ship_to_location: 'Jamshedpur', enquiry_status: 'Pending', total_items: 3 },
-    { rfq_number: '1104198002', rfq_title: 'MCCB 100A 3P & Isolator Switch', closing_date: new Date(Date.now() + 8*86400000).toISOString(), ship_to_location: 'Kalinganagar', enquiry_status: 'Quoted', total_items: 2 },
-    { rfq_number: '1104198003', rfq_title: 'Axial Flow Fan 1.5kW & Bearing', closing_date: new Date(Date.now() + 15*86400000).toISOString(), ship_to_location: 'Bokaro', enquiry_status: 'Supplier Price Pending', total_items: 4 },
-    { rfq_number: '1104198004', rfq_title: 'Porcelain Bushing Insulator 11kV', closing_date: new Date(Date.now() + 2*86400000).toISOString(), ship_to_location: 'Jamshedpur', enquiry_status: 'Drawing Req Sent – Not Received', total_items: 1 },
-    { rfq_number: '1104198005', rfq_title: 'Cable 35mm2 Aluminium XLPE', closing_date: new Date(Date.now() + 20*86400000).toISOString(), ship_to_location: 'Durgapur', enquiry_status: 'PO Received', total_items: 2 },
+    { rfq_number: '1104198001', rfq_title: 'Carbon Brush Holder Assembly', enquiry_date: new Date(Date.now() - 4*86400000).toISOString(), closing_date: new Date(Date.now() + 3*86400000).toISOString(), ship_to_location: 'Jamshedpur', enquiry_status: 'Pending', total_items: 3 },
+    { rfq_number: '1104198002', rfq_title: 'MCCB 100A 3P & Isolator Switch', enquiry_date: new Date(Date.now() - 2*86400000).toISOString(), closing_date: new Date(Date.now() + 8*86400000).toISOString(), ship_to_location: 'Kalinganagar', enquiry_status: 'Quoted', total_items: 2 },
+    { rfq_number: '1104198003', rfq_title: 'Axial Flow Fan 1.5kW & Bearing', enquiry_date: new Date(Date.now() - 5*86400000).toISOString(), closing_date: new Date(Date.now() + 15*86400000).toISOString(), ship_to_location: 'Bokaro', enquiry_status: 'Supplier Price Pending', total_items: 4 },
+    { rfq_number: '1104198004', rfq_title: 'Porcelain Bushing Insulator 11kV', enquiry_date: new Date(Date.now() - 1*86400000).toISOString(), closing_date: new Date(Date.now() + 2*86400000).toISOString(), ship_to_location: 'Jamshedpur', enquiry_status: 'Drawing Req Sent – Not Received', total_items: 1 },
+    { rfq_number: '1104198005', rfq_title: 'Cable 35mm2 Aluminium XLPE', enquiry_date: new Date(Date.now() - 6*86400000).toISOString(), closing_date: new Date(Date.now() + 20*86400000).toISOString(), ship_to_location: 'Durgapur', enquiry_status: 'PO Received', total_items: 2 },
   ];
 
   const mockItems = [
@@ -3942,16 +3998,22 @@ function parsePastedRFQText(text) {
   }
 
   // ── Dates ──
+  // IMPORTANT: "Enquiry Date" (issue date) and "Enquiry Due Date"/"Due Date" (closing date)
+  // frequently appear on the SAME line in the TSL portal dump, e.g.:
+  //   "Enquiry Date : 10 Jun 2026   Enquiry Due Date : 13 Jun 2026"
+  // A generic "find any date on this line" approach will grab the FIRST date on the
+  // line for both fields. To avoid that bug, each date is captured directly out of
+  // the regex match tied to its own label (not scanned separately from the line).
   let enq_date = '', closing_date = '';
-  const dateRe = /(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|\d{2}[\-\/]\d{2}[\-\/]\d{4})/g;
-  for (const line of lines) {
-    if (/Enquiry\s+Date/i.test(line) && !/Due/i.test(line)) {
-      const m = line.match(dateRe); if (m) enq_date = m[0];
-    }
-    if (/Due\s+Date/i.test(line)) {
-      const m = line.match(dateRe); if (m) closing_date = m[0];
-    }
-  }
+  const DATE_PATTERN = '(\\d{1,2}\\s+[A-Za-z]{3,9}\\s+\\d{4}|\\d{2}[\\-\\/]\\d{2}[\\-\\/]\\d{4})';
+  const enqDateRe = new RegExp('(?<!Due\\s)Enquiry\\s+Date\\s*:?\\s*' + DATE_PATTERN, 'i');
+  const dueDateRe = new RegExp('(?:Enquiry\\s+)?Due\\s+Date\\s*:?\\s*' + DATE_PATTERN, 'i');
+
+  const enqM = t.match(enqDateRe);
+  if (enqM) enq_date = enqM[1];
+
+  const dueM = t.match(dueDateRe);
+  if (dueM) closing_date = dueM[1];
 
   // ── Signatory & Plant ──
   let signatory = '', ship_to_location = '';
@@ -4030,7 +4092,7 @@ function parsePastedRFQText(text) {
   // ── RFQ title from first item ──
   const rfq_title = line_items[0]?.material_description?.substring(0, 60) || 'RFQ ' + rfq_number;
 
-  return { rfq_number, rfq_title, closing_date, enquiry_date: enq_date, signatory, ship_to_location, line_items };
+  return { rfq_number, rfq_title, enquiry_date: enq_date, closing_date, signatory, ship_to_location, line_items };
 }
 
 function renderPasteResult(data, targetId, type) {
@@ -4042,6 +4104,7 @@ function renderPasteResult(data, targetId, type) {
       <div style="color:var(--gold-core);font-family:var(--font-display);font-size:13px;margin-bottom:12px;letter-spacing:1px">◈ ${data.rfq_number || '?'}</div>
       <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px">
         <div><span style="color:var(--text-muted)">Title:</span> <span style="color:var(--text-primary)">${data.rfq_title || '—'}</span></div>
+        <div><span style="color:var(--text-muted)">Enquiry Date:</span> <span style="color:var(--text-primary)">${data.enquiry_date || '—'}</span></div>
         <div><span style="color:var(--text-muted)">Due:</span> <span style="color:var(--amber)">${data.closing_date || '—'}</span></div>
         <div><span style="color:var(--text-muted)">Plant:</span> <span class="tag gold">${data.ship_to_location || '—'}</span></div>
         <div><span style="color:var(--text-muted)">Signatory:</span> <span style="color:var(--text-secondary)">${data.signatory || '—'}</span></div>
@@ -4423,6 +4486,15 @@ function fmtDate(d) {
   if (!d) return '—';
   try { return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' }); }
   catch { return d; }
+}
+
+// Converts any stored date value (ISO timestamp, "13 Jun 2026", etc.) into
+// the yyyy-mm-dd format required by <input type="date">. Returns '' if unparseable.
+function toDateInputValue(d) {
+  if (!d) return '';
+  const dt = new Date(d);
+  if (isNaN(dt.getTime())) return '';
+  return dt.toISOString().slice(0, 10);
 }
 
 // ═══════════════════════════════════════════════════════════

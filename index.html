@@ -2120,6 +2120,7 @@ This mail:
         <div style="display:flex;gap:0;margin-bottom:20px;border-bottom:1px solid var(--border-subtle)">
           <div id="draw-tab-clients" class="ing-tab active" onclick="drawTab('clients')">⬡ Client Directory</div>
           <div id="draw-tab-draft" class="ing-tab" onclick="drawTab('draft')">✉ Draft Drawing Mail</div>
+          <div id="draw-tab-ai" class="ing-tab" onclick="drawTab('ai')">◆ Gen with AI</div>
           <div id="draw-tab-log" class="ing-tab" onclick="drawTab('log')">◫ Drawing Log</div>
         </div>
 
@@ -2180,7 +2181,7 @@ This mail:
                 <div class="settings-label">◈ DRAWING REQUEST PARAMETERS</div>
                 <input type="hidden" id="draw-edit-id"/>
                 <div class="form-row"><div class="form-label">RFQ No (optional)</div>
-                  <select class="filter-select" id="draw-rfq-select" style="width:100%">
+                  <select class="filter-select draw-rfq-sel" id="draw-rfq-select" style="width:100%">
                     <option value="">— None / Not linked —</option>
                   </select>
                 </div>
@@ -2188,11 +2189,11 @@ This mail:
                   <input type="text" class="form-input" id="draw-enq-ref" placeholder="e.g. 1104374119"/></div>
                 <div class="form-row" style="display:flex;align-items:flex-end;gap:6px">
                   <div style="flex:1"><div class="form-label">Client Representative*</div>
-                    <select class="filter-select" id="draw-client-select" style="width:100%">
+                    <select class="filter-select draw-client-sel" id="draw-client-select" style="width:100%">
                       <option value="">— Select Client Rep —</option>
                     </select>
                   </div>
-                  <button class="btn btn-outline btn-sm" onclick="openClientModal()" title="Quick add client">+ NEW</button>
+                  <button class="btn btn-outline btn-sm" onclick="openClientModal('draw-client-select')" title="Quick add client">+ NEW</button>
                 </div>
                 <div style="margin-top:12px">
                   <div class="settings-label" style="margin-bottom:8px">ITEMS (UMC · NAME · DRAWING NO.)</div>
@@ -2224,6 +2225,68 @@ This mail:
 ◦ Is attributed to PSMC / Debjit Paul, Chief P.S.M.C
 
 Once generated, you can click EDIT to modify the text directly, then CONFIRM &amp; LOG to save it to the Drawing Log.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- GEN WITH AI TAB -->
+        <div id="draw-mode-ai" style="display:none">
+          <div style="display:grid;grid-template-columns:380px 1fr;gap:20px">
+            <div>
+              <div class="settings-group">
+                <div class="settings-label">◆ AI-GENERATED FROM SYNCED RFQ/ENQ DATA</div>
+                <div style="font-family:var(--font-mono);font-size:9px;color:var(--text-muted);margin-bottom:12px;line-height:1.6">
+                  Pulls items directly from an RFQ already parsed in the dashboard (PDF upload or copy-paste in the Ingestor) — no manual retyping. Groq <span style="color:var(--gold-core)">llama-3.3-70b-versatile</span> (free tier) drafts the mail.
+                </div>
+                <div class="form-row"><div class="form-label">RFQ No*</div>
+                  <select class="filter-select draw-rfq-sel" id="drawai-rfq-select" style="width:100%" onchange="populateDrawAIItems()">
+                    <option value="">— Select RFQ —</option>
+                  </select>
+                </div>
+                <div class="form-row"><div class="form-label">ENQ Reference (Full)</div>
+                  <input type="text" class="form-input" id="drawai-enq-ref" placeholder="Auto-filled from RFQ No — editable"/></div>
+                <div class="form-row" style="display:flex;align-items:flex-end;gap:6px">
+                  <div style="flex:1"><div class="form-label">Client Representative*</div>
+                    <select class="filter-select draw-client-sel" id="drawai-client-select" style="width:100%">
+                      <option value="">— Select Client Rep —</option>
+                    </select>
+                  </div>
+                  <button class="btn btn-outline btn-sm" onclick="openClientModal('drawai-client-select')" title="Quick add client">+ NEW</button>
+                </div>
+                <div style="margin-top:12px">
+                  <div class="settings-label" style="margin-bottom:8px">SELECT ITEMS NEEDING DRAWINGS</div>
+                  <div id="drawai-items-checklist" style="max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:4px">
+                    <div style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted)">Select an RFQ above to load its parsed items</div>
+                  </div>
+                </div>
+                <div class="form-row" style="margin-top:10px"><div class="form-label">Special Notes (optional)</div>
+                  <textarea class="form-input" id="drawai-notes" rows="2" placeholder="Any extra instruction for the AI draft..." style="resize:vertical"></textarea></div>
+                <div style="display:flex;gap:8px;margin-top:14px">
+                  <button class="btn btn-gold" style="flex:1" onclick="generateAIDrawingDraft()">◆ GENERATE AI DRAFT (GROQ)</button>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div class="settings-group" style="padding:0;overflow:hidden">
+                <div style="padding:14px 20px;border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                  <div class="settings-label" style="margin:0;border:none;padding:0">AI-GENERATED DRAWING REQUEST EMAIL</div>
+                  <div style="margin-left:auto;display:flex;gap:6px">
+                    <button class="btn btn-outline btn-sm" onclick="copyDrawAIDraft()" id="copy-drawai-btn" style="display:none">⎘ COPY</button>
+                    <button class="btn btn-outline btn-sm" onclick="toggleDrawAIEdit()" id="edit-drawai-btn" style="display:none">✎ EDIT</button>
+                    <button class="btn btn-gold btn-sm" onclick="confirmAIDrawingRequest()" id="confirm-drawai-btn" style="display:none">✓ CONFIRM &amp; LOG</button>
+                  </div>
+                </div>
+                <div id="drawai-draft-output" class="draft-editable" contenteditable="false">
+Select an RFQ already parsed in the dashboard (from PDF upload or copy-paste), pick the items that need drawings, choose a client rep, then click Generate AI Draft.
+
+The AI will:
+◦ Pull UMC (material code), item description and any drawing reference already stored against those line items
+◦ Write a formal drawing request email in PSMC's standard style
+◦ Include the full ENQ reference and item table — never omit the drawing number if one is on file
+
+Once generated, click EDIT to refine the text, then CONFIRM &amp; LOG to save it to the Drawing Log — same as the manual draft flow.
                 </div>
               </div>
             </div>
@@ -5373,12 +5436,13 @@ function openDraftSupplierEnq(rfqNumber) {
 // ═══════════════════════════════════════════════════════════
 
 function drawTab(tab) {
-  ['clients','draft','log'].forEach(t => {
+  ['clients','draft','ai','log'].forEach(t => {
     document.getElementById('draw-tab-' + t).classList.toggle('active', t === tab);
     document.getElementById('draw-mode-' + t).style.display = t === tab ? '' : 'none';
   });
   if (tab === 'clients') renderClientTable();
   if (tab === 'draft') { populateDrawRFQSelect(); populateDrawClientSelect(); if (!document.getElementById('draw-items-list').children.length) addDrawItemRow(); }
+  if (tab === 'ai') { populateDrawRFQSelect(); populateDrawClientSelect(); }
   if (tab === 'log') renderDrawLog();
 }
 
@@ -5496,7 +5560,9 @@ function openDraftForClient(clientId) {
 }
 
 // ── QUICK ADD CLIENT MODAL ───────────────────────────────────
-function openClientModal() {
+let _clientModalTarget = 'draw-client-select';
+function openClientModal(targetId) {
+  _clientModalTarget = targetId || 'draw-client-select';
   ['qcli-name','qcli-designation','qcli-email','qcli-cc','qcli-phone'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('qcli-company').value = 'Tata Steel Limited';
   openModal('modal-client');
@@ -5523,7 +5589,8 @@ function confirmClientModal() {
   sbUpsert('psmc_clients', record).catch(() => {});
   renderClientTable();
   populateDrawClientSelect();
-  document.getElementById('draw-client-select').value = record.id;
+  const target = document.getElementById(_clientModalTarget);
+  if (target) target.value = record.id;
   closeModal('modal-client');
   toast(`✓ Client rep "${name}" added`, 'green');
   addFeedItem('CLIENT', `${name} quick-added`);
@@ -5531,25 +5598,26 @@ function confirmClientModal() {
 
 // ── DRAFT DRAWING MAIL ───────────────────────────────────────
 function populateDrawRFQSelect() {
-  const sel = document.getElementById('draw-rfq-select');
-  if (!sel) return;
-  const cur = sel.value;
-  sel.innerHTML = '<option value="">— None / Not linked —</option>';
-  STATE.rfqs.forEach(r => {
-    sel.innerHTML += `<option value="${r.rfq_number}">${r.rfq_number}${r.rfq_title ? ' — ' + r.rfq_title.substring(0,40) : ''}</option>`;
+  document.querySelectorAll('.draw-rfq-sel').forEach(sel => {
+    const cur = sel.value;
+    const placeholder = sel.id === 'drawai-rfq-select' ? '<option value="">— Select RFQ —</option>' : '<option value="">— None / Not linked —</option>';
+    sel.innerHTML = placeholder;
+    STATE.rfqs.forEach(r => {
+      sel.innerHTML += `<option value="${r.rfq_number}">${r.rfq_number}${r.rfq_title ? ' — ' + r.rfq_title.substring(0,40) : ''}</option>`;
+    });
+    if (cur) sel.value = cur;
   });
-  if (cur) sel.value = cur;
 }
 
 function populateDrawClientSelect() {
-  const sel = document.getElementById('draw-client-select');
-  if (!sel) return;
-  const cur = sel.value;
-  sel.innerHTML = '<option value="">— Select Client Rep —</option>';
-  STATE.clients.forEach(c => {
-    sel.innerHTML += `<option value="${c.id}">${c.client_name}${c.designation ? ' · ' + c.designation : ''}</option>`;
+  document.querySelectorAll('.draw-client-sel').forEach(sel => {
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">— Select Client Rep —</option>';
+    STATE.clients.forEach(c => {
+      sel.innerHTML += `<option value="${c.id}">${c.client_name}${c.designation ? ' · ' + c.designation : ''}</option>`;
+    });
+    if (cur) sel.value = cur;
   });
-  if (cur) sel.value = cur;
 }
 
 let _drawItemCounter = 0;
@@ -5702,6 +5770,178 @@ function confirmDrawingRequest() {
   document.getElementById('copy-draw-btn').style.display = 'none';
   document.getElementById('edit-draw-btn').style.display = 'none';
   document.getElementById('confirm-draw-btn').style.display = 'none';
+
+  drawTab('log');
+}
+
+// ── GEN WITH AI (from synced RFQ/ENQ data) ────────────────────
+function populateDrawAIItems() {
+  const rfqNo = document.getElementById('drawai-rfq-select').value;
+  const container = document.getElementById('drawai-items-checklist');
+  if (!rfqNo) {
+    container.innerHTML = `<div style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted)">Select an RFQ above to load its parsed items</div>`;
+    document.getElementById('drawai-enq-ref').value = '';
+    return;
+  }
+  const rfq = STATE.rfqs.find(r => r.rfq_number === rfqNo);
+  const items = STATE.items.filter(i => i.rfq_number === rfqNo || (rfq && i.rfq_id === rfq.id));
+  if (items.length === 0) {
+    container.innerHTML = `<div style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted)">No parsed line items found for this RFQ. Ingest it first via RFQ Ingestor.</div>`;
+  } else {
+    container.innerHTML = items.map(i => `
+      <label style="display:flex;align-items:flex-start;gap:8px;padding:5px 0;cursor:pointer;border-bottom:1px solid var(--border-subtle)">
+        <input type="checkbox" value="${i.id}" checked style="margin-top:2px;flex-shrink:0"/>
+        <span style="font-family:var(--font-mono);font-size:9px;line-height:1.5">
+          <span style="color:var(--gold-core)">${i.line_number || ''}.</span>
+          <span style="color:var(--text-primary)">${(i.material_description || '').substring(0,60)}</span><br/>
+          <span style="color:var(--text-muted)">UMC/Code: ${i.material_code || '—'} · Drawing Ref: ${i.drawing_ref || '⚠ not on file'} · ${i.quantity || ''} ${i.uom || ''}</span>
+        </span>
+      </label>`).join('');
+  }
+  // Auto-fill ENQ ref from RFQ number (editable)
+  document.getElementById('drawai-enq-ref').value = rfqNo;
+}
+
+async function generateAIDrawingDraft() {
+  const rfqNo = document.getElementById('drawai-rfq-select').value;
+  const client = STATE.clients.find(c => c.id === document.getElementById('drawai-client-select').value);
+  const enqRef = document.getElementById('drawai-enq-ref').value.trim() || rfqNo;
+
+  if (!rfqNo) { toast('Select an RFQ synced/parsed in the dashboard', 'red'); return; }
+  if (!client) { toast('Select or add a client representative', 'red'); return; }
+  if (!enqRef) { toast('ENQ reference could not be determined', 'red'); return; }
+
+  const rfq = STATE.rfqs.find(r => r.rfq_number === rfqNo);
+  const allItems = STATE.items.filter(i => i.rfq_number === rfqNo || (rfq && i.rfq_id === rfq.id));
+  const checked = [...document.querySelectorAll('#drawai-items-checklist input[type=checkbox]:checked')].map(c => c.value);
+  const selectedItems = allItems.filter(i => checked.includes(i.id));
+  if (selectedItems.length === 0) { toast('Select at least one item that needs a drawing', 'red'); return; }
+
+  const notes = document.getElementById('drawai-notes').value.trim();
+  const sign = cfg('cfg_sign', 'Debjit Paul');
+  const company = cfg('cfg_company', 'Precision Spares Mfg Co');
+  const phone1 = cfg('cfg_phone1', '033-29700265');
+  const phone2 = cfg('cfg_phone2', '9903721772');
+  const phone3 = cfg('cfg_phone3', '9339383543');
+  const website = cfg('cfg_website', 'precisionspares.co.in');
+  const address = cfg('cfg_address', 'A1/5/1, Diamond Park, Kolkata-700104');
+
+  const itemContext = selectedItems.map((i, idx) =>
+    `${idx + 1}. UMC: ${i.material_code || 'N/A'} | Item Name: ${i.material_description || 'N/A'} | Drawing Number: ${i.drawing_ref || 'NOT ON FILE — ask client to confirm/provide'} | Qty: ${i.quantity || '—'} ${i.uom || ''}`
+  ).join('\n');
+
+  const sys = `You are a procurement assistant for ${company} (P.S.M.C), an MSME spare parts supplier to Tata Steel. Draft a formal "Request for Drawing" email to the client representative, in the exact style PSMC always uses:
+
+STRUCTURE (follow closely):
+"REQUEST FOR DRAWING ENQ: [full ENQ ref]" as a subject/heading line, then "Dear Sir," then a paragraph stating the available information is insufficient to submit an accurate offer, then the item details block listing UMC, Item Name, and Drawing Number for each item (use the exact drawing number given — if it says "NOT ON FILE", politely ask them to share/confirm it, do NOT invent a number), then a paragraph explaining the drawing is needed to verify dimensions/material specs/tolerances/manufacturing requirements since it is a critical fabricated part, then a paragraph saying the offer will be submitted upon receipt, then a closing paragraph requesting an early response, then "Kind regards," and the signature block exactly as given.
+
+RULES:
+- Full ENQ reference (never truncate)
+- Include UMC for every item — this is mandatory for a drawing request (unlike a supplier enquiry mail)
+- No placeholder brackets like [XXX] — use only the data given
+- Formal, concise, Indian B2B tone
+- Do NOT include any price or cost figure
+- End with exactly this signature block, verbatim:
+${sign}
+Chief, P.S.M.C
+${phone1} | ${website}
+${address}
+${phone2}
+${phone3}`;
+
+  const user = `Draft the drawing request email:
+
+ENQ REF: ${enqRef}
+RFQ NO: ${rfqNo}
+TO: ${client.client_name}${client.designation ? ', ' + client.designation : ''} (${client.company || 'Tata Steel Limited'})
+EMAIL: ${client.email}${client.cc_email ? '\nCC: ' + client.cc_email : ''}
+
+ITEMS (already parsed/synced from the RFQ in the dashboard):
+${itemContext}
+
+${notes ? 'SPECIAL INSTRUCTIONS: ' + notes : ''}`;
+
+  const outputEl = document.getElementById('drawai-draft-output');
+  outputEl.textContent = 'Generating draft with Groq (llama-3.3-70b-versatile, free tier)...';
+  outputEl.contentEditable = 'false';
+  document.getElementById('copy-drawai-btn').style.display = 'none';
+  document.getElementById('edit-drawai-btn').style.display = 'none';
+  document.getElementById('confirm-drawai-btn').style.display = 'none';
+
+  try {
+    const draft = await groq(sys, user, 1200);
+    outputEl.textContent = draft;
+    document.getElementById('copy-drawai-btn').style.display = 'inline-flex';
+    document.getElementById('edit-drawai-btn').style.display = 'inline-flex';
+    document.getElementById('edit-drawai-btn').textContent = '✎ EDIT';
+    document.getElementById('confirm-drawai-btn').style.display = 'inline-flex';
+
+    STATE._pendingDrawAIDraft = {
+      enqRef, rfqNo, clientId: client.id, clientName: client.client_name,
+      clientEmail: client.email, ccEmail: client.cc_email || '',
+      items: selectedItems.map(i => ({ umc: i.material_code || '', item_name: i.material_description || '', drawing_no: i.drawing_ref || '' })),
+      notes,
+    };
+    toast('✓ AI drawing request draft generated (Groq free tier)', 'green');
+  } catch (e) {
+    outputEl.textContent = `Error: ${e.message}\n\nMake sure your Groq API key is set in Settings (free tier — no card required).`;
+    toast('AI draft error: ' + e.message, 'red');
+  }
+}
+
+function toggleDrawAIEdit() {
+  const el = document.getElementById('drawai-draft-output');
+  const btn = document.getElementById('edit-drawai-btn');
+  const editing = el.contentEditable === 'true';
+  el.contentEditable = editing ? 'false' : 'true';
+  btn.textContent = editing ? '✎ EDIT' : '✓ DONE EDITING';
+  if (!editing) { el.focus(); toast('Draft is now editable — click DONE EDITING when finished', 'gold'); }
+}
+
+function copyDrawAIDraft() {
+  const text = document.getElementById('drawai-draft-output').textContent;
+  navigator.clipboard.writeText(text).then(() => toast('✓ Draft copied to clipboard', 'green')).catch(() => toast('Copy failed — select and copy manually', 'red'));
+}
+
+function confirmAIDrawingRequest() {
+  const d = STATE._pendingDrawAIDraft;
+  if (!d) { toast('Generate an AI draft first', 'red'); return; }
+  const draftBody = document.getElementById('drawai-draft-output').textContent;
+
+  const record = {
+    id: 'draw-' + Date.now(),
+    enq_ref: d.enqRef,
+    rfq_number: d.rfqNo || '',
+    client_id: d.clientId,
+    client_name: d.clientName,
+    client_email: d.clientEmail,
+    cc_email: d.ccEmail,
+    items: d.items,
+    draft_body: draftBody,
+    status: 'Confirmed',
+    notes: d.notes || '',
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+
+  STATE.drawingRequests.push(record);
+  sbUpsert('psmc_drawing_requests', { ...record, items: JSON.stringify(record.items) }).catch(() => {});
+  document.getElementById('badge-drawreq').textContent = STATE.drawingRequests.length;
+  addFeedItem(d.rfqNo || 'DRAWING', `AI drawing request ${d.enqRef} → ${d.clientName} logged`);
+  toast(`✓ AI drawing request ${d.enqRef} confirmed & logged`, 'green');
+
+  // Reset AI form
+  STATE._pendingDrawAIDraft = null;
+  document.getElementById('drawai-rfq-select').value = '';
+  document.getElementById('drawai-enq-ref').value = '';
+  document.getElementById('drawai-notes').value = '';
+  document.getElementById('drawai-items-checklist').innerHTML = `<div style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted)">Select an RFQ above to load its parsed items</div>`;
+  const outputEl = document.getElementById('drawai-draft-output');
+  outputEl.textContent = 'Select an RFQ already parsed in the dashboard (from PDF upload or copy-paste), pick the items that need drawings, choose a client rep, then click Generate AI Draft.';
+  outputEl.contentEditable = 'false';
+  document.getElementById('copy-drawai-btn').style.display = 'none';
+  document.getElementById('edit-drawai-btn').style.display = 'none';
+  document.getElementById('confirm-drawai-btn').style.display = 'none';
 
   drawTab('log');
 }
